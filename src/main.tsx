@@ -2,8 +2,9 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/schibsted-grotesk'
 import { initMap } from './map/engine'
 import { get, useStore } from './store'
-import { Legend, MapBar, NavButtons } from './ui/Controls'
+import { Readout, MapBar, NavButtons } from './ui/Controls'
 import { Panel } from './ui/Panel'
+import { SourcesPage } from './ui/Sources'
 import './styles.css' // last, so it can override MapLibre's own stylesheet
 
 const theme = () => { document.documentElement.dataset.theme = get().dark ? 'dark' : 'light' }
@@ -17,7 +18,8 @@ function App() {
       <Panel />
       <MapBar />
       <NavButtons />
-      <Legend />
+      <Readout />
+      <SourcesPage />
       <div className="toast" role="status" data-on={!!toast}>{toast}</div>
     </>
   )

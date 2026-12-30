@@ -1,45 +1,45 @@
 # Relievo
 
-A 3D globe and color-coded terrain map for the web. Elevation is the main layer: land is tinted by height, the ocean floor by depth, and mountains stand up when you tilt.
+A planning globe: what the soil is, what grows best there today and in the 2050s, which land is under ecological pressure, and which ports can move the harvest. Click anywhere for a site report.
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build
+npm run dev
 ```
 
-No API keys or accounts needed.
+No API keys.
 
-## What it does
+## Maps
 
-- **Three maps:** Relief, Streets (3D buildings) and Satellite, in light or dark, all on one globe
-- **Color-coded terrain:** four palettes, a live elevation legend, contour lines, height scale, and "Fit colors to this view" for flatter country
-- **Search** for places and addresses, with recents and saved places
-- **Around here:** nearby cafes, transit, parks and more, read from map tiles already loaded
-- **Directions** by car, bike or foot, with the route colored by steepness and an elevation profile you can scrub
-- Right-click or long-press to drop a pin; `/` focuses search; the URL always links to the current view
+| Map | Shows | Source |
+|---|---|---|
+| Crops | 23 crops, or the leading one, today / 2050s / change | FAO/IIASA GAEZ v5 |
+| Soil | Type, acidity, organic carbon | ISRIC SoilGrids |
+| Ecological risk | Overall blend, water stress, drought, state of nature | WRI Aqueduct 4.0, RESOLVE, GAEZ v5 |
+| Ecosystems | 14 natural habitats, 847 ecoregions | RESOLVE Ecoregions 2017 |
+| Geology | Rock age, and the rock under any point | Macrostrat (live) |
+| Terrain, Satellite | Relief and ocean floor; Sentinel-2 | Mapterhorn, AWS Terrain Tiles, EOX |
+| Ports, hazards | Ship calls and cargo; quakes, fires, storms, volcanoes | IMF PortWatch, USGS, NASA EONET (live); Smithsonian GVP |
 
-## How it fits together
+Every map and report section names its source, and `/?sources` lists licenses, dates and formulas. All of it reads from `src/sources.ts`; update the `COPIED` date there after rebuilding the data.
 
-| File | Role |
-| --- | --- |
-| `src/map/style.ts` | Pure function from app state to a MapLibre style; toggles apply as a diff, without a reload |
-| `src/map/engine.ts` | Owns the map: camera, markers, clicks, nearby, routing |
-| `src/map/ramps.ts` | Elevation palettes and legend math |
-| `src/map/dem.ts` | Reads elevations for the legend, profiles and color fitting |
-| `src/store.ts` | Zustand store; preferences persist to localStorage |
-| `src/ui/` | React panels and controls |
+## Read this before relying on it
 
-Built with Vite, React 19, TypeScript, MapLibre GL 6 and Zustand.
+- **Screening tool, not a survey.** Soil, crop and risk cells are about 9 km wide.
+- **Crop scores** are attainable yield as a share of the best that crop reaches anywhere today (99th percentile). They assume rain-fed farming with modern inputs, and say nothing about price, demand or irrigation.
+- **2050s** means 2041–2060 under SSP3-7.0, a high-emissions pathway, averaged over several climate models.
+- **Ecological pressure is Relievo's own index**, a plain average of up to six parts: water stress, groundwater decline, drought, flood, habitat loss and crop outlook. It is not a published index. Soil erosion and land degradation are not included.
+- Built-up cells score near zero in the source, so the report uses the land around them and says so.
 
-## Data and limits
+## How it works
 
-| Data | Source |
-| --- | --- |
-| Map tiles | OpenFreeMap (OpenStreetMap, ODbL) |
-| Terrain | Mapterhorn; ocean floor from AWS Terrain Tiles |
-| Satellite | EOX Sentinel-2 cloudless 2020, **CC BY-NC-SA (non-commercial)**, about 10 m per pixel |
-| Search | Photon (komoot); place details from Nominatim |
-| Routing | OSRM hosted by FOSSGIS, no live traffic |
+- `scripts/fetch-sources.sh <dir>` downloads the sources (about 600 MB); `scripts/build_data.py <dir>` turns them into `public/data` (about 42 MB; needs numpy, rasterio, geopandas).
+- `src/map/grids.ts` colors tiles in the browser from those grids, so switching crop or year needs one small file and no server.
+- `src/map/style.ts` is a pure function from app state to map style; MapLibre applies the difference.
+- `src/map/themes.ts` holds every class, color and legend.
 
-These are free community servers with fair-use limits. Before opening this to real traffic, self-host or pay for search and routing, and license different imagery for commercial use. Searches, pins and route end points are sent to those services.
+## Before a public launch
+
+- Satellite imagery (EOX 2020) and the Smithsonian volcano list are for non-commercial use only.
+- IMF PortWatch is read live because its terms restrict redistribution. Get permission for heavy or commercial use.
+- Search, tiles and geology come from free community services with fair-use limits.

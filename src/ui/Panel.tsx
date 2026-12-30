@@ -1,194 +1,126 @@
 import { useEffect, useState } from 'react'
-import { placeExtra, type Extra, type Mode, type Place } from '../lib/api'
-import { coords, duration, elevation, length } from '../lib/format'
-import { distance, type LngLat } from '../lib/geo'
-import { CATEGORIES, CATEGORY_IDS, type CategoryId } from '../map/categories'
-import { elevationAt } from '../map/dem'
-import { dems, flyTo, locate, map, openPlace, showNearby } from '../map/engine'
-import { get, set, toast, useStore } from '../store'
-import { Icon, Turn, type IconName } from './icons'
-import { ProfileChart } from './ProfileChart'
+import { getMeta } from '../lib/api'
+import type { LngLat } from '../lib/geo'
+import { flyTo, openSite } from '../map/engine'
+import { CROPS, GEOLOGY_LEGEND, THEMES, gridLayer, inkFor, type Legend, type RiskView, type SoilView, type ThemeState, type When } from '../map/themes'
+import { RAMPS, landStops, type RampId } from '../map/ramps'
+import { set, useStore, type State } from '../store'
+import { FeatureCard } from './FeatureCard'
+import { Icon, type IconName } from './icons'
+import { citeTheme } from '../sources'
 import { SearchBox } from './SearchBox'
+import { SiteReport } from './SiteReport'
+import { SourceLine, SourcesLink } from './Sources'
 
-const VIEWS: { name: string; where: string; at: LngLat; zoom: number; pitch: number; bearing: number; tint: string }[] = [
-  { name: 'Matterhorn', where: 'Switzerland and Italy', at: [7.6586, 45.9764], zoom: 12.9, pitch: 72, bearing: 200, tint: '#a58a86' },
-  { name: 'Grand Canyon', where: 'Arizona', at: [-112.115, 36.1], zoom: 12, pitch: 68, bearing: 25, tint: '#cf8a55' },
-  { name: 'Mount Fuji', where: 'Japan', at: [138.7274, 35.3606], zoom: 11.6, pitch: 68, bearing: -20, tint: '#a9664c' },
-  { name: 'Yosemite Valley', where: 'California', at: [-119.58, 37.735], zoom: 12.9, pitch: 72, bearing: 75, tint: '#e8b871' },
-  { name: 'Everest', where: 'Nepal and Tibet', at: [86.925, 27.988], zoom: 11.6, pitch: 70, bearing: 15, tint: '#d9d2d4' },
-  { name: 'Mariana Trench', where: 'Pacific Ocean', at: [144, 14.5], zoom: 5, pitch: 40, bearing: 0, tint: '#1f5f8f' },
+type Story = { name: string; about: string; icon: IconName; at: LngLat; zoom: number; pitch?: number; bearing?: number; show: Partial<State> }
+const STORIES: Story[] = [
+  { name: 'Coffee is losing ground', about: 'Southeast Brazil, today versus the 2050s', icon: 'crops', at: [-46.5, -20], zoom: 4.8, show: { theme: 'crops', crop: 'coffee', when: 'change', safeOnly: false } },
+  { name: 'The black earth belt', about: 'Some of the richest soil on the planet', icon: 'soil', at: [40, 50], zoom: 3.9, show: { theme: 'soil', soilView: 'type' } },
+  { name: 'Farming on borrowed water', about: 'North India and Pakistan', icon: 'risk', at: [75, 29], zoom: 4.6, show: { theme: 'risk', riskView: 'risk' } },
+  { name: 'The Ring of Fire', about: 'Quakes, volcanoes and plate edges, live', icon: 'geology', at: [150, 15], zoom: 2.6, show: { theme: 'terrain', hazards: true } },
+  { name: 'The Strait of Malacca', about: 'One of the busiest sea lanes in the world', icon: 'port', at: [102, 3], zoom: 5, show: { theme: 'terrain', ports: true } },
+  { name: 'Two billion years, stacked', about: 'Rock layers of the Grand Canyon in 3D', icon: 'geology', at: [-112.115, 36.1], zoom: 11.6, pitch: 66, bearing: 25, show: { theme: 'geology', terrain: true } },
 ]
 
-const Glyph = ({ id }: { id: CategoryId }) => (
-  <svg className="glyph" viewBox="-4 -4 24 24" style={{ background: CATEGORIES[id].color }} aria-hidden><path d={CATEGORIES[id].glyph} /></svg>
-)
-
 export function Panel() {
-  const panel = useStore((s) => s.panel)
+  const site = useStore((s) => s.site), feature = useStore((s) => s.feature), recent = useStore((s) => s.recent)
   const [low, setLow] = useState(false)
-  useEffect(() => setLow(false), [panel])
+  useEffect(() => { if (site || feature) setLow(false) }, [site, feature])
   return (
-    <aside className={`panel ${low ? 'low' : ''}`} aria-label="Places and directions">
+    <aside className={`panel ${low ? 'low' : ''}`} aria-label="Maps and site report">
       <button className="grip" aria-label={low ? 'Expand panel' : 'Collapse panel'} onClick={() => setLow(!low)} />
-      {panel === 'directions' ? <Directions /> : <Explore />}
+      <SearchBox label="Find a place to assess" hotkey suggestions={recent} onPick={(p) => openSite(p)} />
+      <div className="scroll">{feature ? <FeatureCard feature={feature} /> : site ? <SiteReport key={site.at.join()} site={site} /> : <Layers />}</div>
     </aside>
   )
 }
 
-function Explore() {
-  const panel = useStore((s) => s.panel), recent = useStore((s) => s.recent)
+function Layers() {
+  const s = useStore()
   return (
     <>
-      <header className="top">
-        <SearchBox label="Search places and addresses" hotkey suggestions={recent} onPick={(p) => openPlace(p)} />
-        <button className="square" aria-label="Directions" title="Directions" onClick={() => set({ panel: 'directions' })}><Icon name="route" /></button>
-      </header>
-      <div className="scroll">{panel === 'place' ? <PlaceCard /> : panel === 'nearby' ? <Nearby /> : <Home />}</div>
-    </>
-  )
-}
-
-function Home() {
-  const saved = useStore((s) => s.saved)
-  return (
-    <>
-      <h2>Around here</h2>
-      <div className="chips">
-        {CATEGORY_IDS.map((id) => <button key={id} onClick={() => showNearby(id)}><Glyph id={id} />{CATEGORIES[id].name}</button>)}
-      </div>
-      {saved.length > 0 && <><h2>Saved</h2><Places items={saved} /></>}
-      <h2>Fly to</h2>
-      <div className="views">
-        {VIEWS.map((v) => (
-          <button key={v.name} className="row" onClick={() => { set({ terrain: true }); flyTo(v.at, v.zoom, v) }}>
-            <span className="swatch" style={{ background: v.tint }}><Icon name={v.name.includes('Trench') ? 'globe' : 'peak'} size={18} /></span>
-            <span className="grow"><b>{v.name}</b><small>{v.where}</small></span>
-          </button>
+      <div className="themes" role="radiogroup" aria-label="Map">
+        {THEMES.map((t) => (
+          <div key={t.id} className="theme" data-on={s.theme === t.id}>
+            <button role="radio" aria-checked={s.theme === t.id} onClick={() => set({ theme: t.id })}>
+              <Icon name={t.id} size={22} /><span className="grow"><b>{t.name}</b>{s.theme !== t.id && <small>{t.ask}</small>}</span>
+            </button>
+            {s.theme === t.id && <div className="options"><Options s={s} /></div>}
+          </div>
         ))}
       </div>
-      <p className="note">Right-click or long-press the map to drop a pin.</p>
-    </>
-  )
-}
-
-function Places({ items, from }: { items: Place[]; from?: LngLat }) {
-  const units = useStore((s) => s.units)
-  return (
-    <ul>
-      {items.map((p) => (
-        <li key={p.id}><button className="row" onClick={() => openPlace(p)}>
-          <span className="grow"><b>{p.name}</b><small>{p.detail || p.kind}</small></span>
-          {from && <small>{length(distance(from, p.at), units)}</small>}
-        </button></li>
+      <h2>Show on top</h2>
+      <Switch label="Trade ports and sea lanes" checked={s.ports} onChange={(ports) => set({ ports })} />
+      {s.ports && <SourceLine ids={['portwatch']} />}
+      <Switch label="Live hazards" checked={s.hazards} onChange={(hazards) => set({ hazards })} />
+      {s.hazards && <p className="note tight">Quakes over magnitude 4.5, open wildfires and storms from the last 30 days, volcanoes and plate edges.</p>}
+      {s.hazards && <SourceLine ids={['usgs', 'eonet', 'gvp', 'plates']} />}
+      {s.saved.length > 0 && <><h2>Saved sites</h2><ul>{s.saved.map((p) => <li key={p.id}><button className="row" onClick={() => openSite(p)}><span className="grow"><b>{p.name}</b><small>{p.detail}</small></span></button></li>)}</ul></>}
+      <h2>Worth a look</h2>
+      {STORIES.map((v) => (
+        <button key={v.name} className="row" onClick={() => { set(v.show); flyTo(v.at, v.zoom, { pitch: v.pitch ?? 0, bearing: v.bearing ?? 0 }) }}>
+          <Icon name={v.icon} size={22} /><span className="grow"><b>{v.name}</b><small>{v.about}</small></span>
+        </button>
       ))}
-    </ul>
-  )
-}
-
-function Nearby() {
-  const category = useStore((s) => s.category), nearby = useStore((s) => s.nearby)
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    setReady(false)
-    const t = setTimeout(() => setReady(true), 3000)
-    return () => clearTimeout(t)
-  }, [category])
-  if (!category) return null
-  return (
-    <>
-      <div className="title"><button className="ghost" aria-label="Back" onClick={() => set({ panel: 'home' })}><Icon name="back" /></button><h1>{CATEGORIES[category].name}</h1></div>
-      {nearby.length ? <Places items={nearby} from={map.getCenter().toArray() as LngLat} />
-        : <p className="note">{ready ? 'None mapped in this view. Move the map or zoom in on a town.' : 'Looking around this view…'}</p>}
+      <p className="foot"><SourcesLink>Sources and methods</SourcesLink></p>
     </>
   )
 }
 
-function PlaceCard() {
-  const place = useStore((s) => s.place)!, units = useStore((s) => s.units), saved = useStore((s) => s.saved)
-  const [ele, setEle] = useState<number | null>(null)
-  const [extra, setExtra] = useState<Extra>({})
-  const isSaved = saved.some((p) => p.id === place?.id)
-  const [lng, lat] = place?.at ?? [0, 0]
-  useEffect(() => {
-    let live = true
-    setEle(null)
-    elevationAt(dems, [lng, lat], 12).then((m) => live && setEle(m)).catch(() => {})
-    return () => { live = false }
-  }, [lng, lat])
-  useEffect(() => {
-    let live = true
-    setExtra({})
-    if (place?.osm) placeExtra(place.osm).then((x) => live && setExtra(x)).catch(() => {})
-    return () => { live = false }
-  }, [place?.osm])
-  if (!place) return null
+export const Switch = ({ label, checked, onChange, disabled }: { label: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) => (
+  <label className="toggle" aria-disabled={disabled}><span>{label}</span><input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} /></label>
+)
+const Tabs = <T extends string>({ label, value, items, onPick }: { label: string; value: T; items: [T, string][]; onPick: (v: T) => void }) => (
+  <div className="segmented" role="radiogroup" aria-label={label}>{items.map(([id, name]) => <button key={id} role="radio" aria-checked={value === id} onClick={() => onPick(id)}>{name}</button>)}</div>
+)
 
-  const share = async () => {
-    const u = new URL(location.href)
-    u.searchParams.set('view', get().base)
-    try { await navigator.clipboard.writeText(u.href); toast('Link to this view copied') } catch { toast('Copying is blocked in this browser') }
-  }
-  return (
-    <article>
-      <div className="title"><div className="grow"><h1>{place.name}</h1><p>{place.kind !== 'pin' && place.kind}</p></div>
-        <button className="ghost" aria-label="Close" onClick={() => set({ panel: 'home', place: null })}><Icon name="close" /></button></div>
-      <div className="actions">
-        <button className="primary" onClick={() => set({ to: place, panel: 'directions' })}><Icon name="route" size={18} />Directions</button>
-        <button aria-pressed={isSaved} onClick={() => set({ saved: isSaved ? saved.filter((p) => p.id !== place.id) : [place, ...saved] })}><Icon name="star" size={18} />{isSaved ? 'Saved' : 'Save'}</button>
-        <button onClick={share}><Icon name="share" size={18} />Copy link</button>
-      </div>
-      <dl>
-        {place.detail && <><dt>Address</dt><dd>{place.detail}</dd></>}
-        <dt>Elevation</dt><dd>{ele === null ? '…' : elevation(ele, units)}</dd>
-        {extra.hours && <><dt>Hours</dt><dd>{extra.hours.split(';').map((h) => <div key={h}>{h.trim()}</div>)}</dd></>}
-        {extra.phone && <><dt>Phone</dt><dd><a href={`tel:${extra.phone}`}>{extra.phone}</a></dd></>}
-        {extra.website && <><dt>Website</dt><dd><a href={extra.website} target="_blank" rel="noreferrer">{new URL(extra.website).hostname.replace('www.', '')}</a></dd></>}
-        {extra.wikipedia && <><dt>Read more</dt><dd><a href={extra.wikipedia} target="_blank" rel="noreferrer">Wikipedia</a></dd></>}
-        <dt>Coordinates</dt><dd>{coords(place.at)}</dd>
-      </dl>
-    </article>
-  )
-}
-
-const MODES: { id: Mode; name: string; icon: IconName }[] = [{ id: 'car', name: 'Drive', icon: 'car' }, { id: 'bike', name: 'Cycle', icon: 'bike' }, { id: 'foot', name: 'Walk', icon: 'foot' }]
-
-function Directions() {
-  const { from, to, mode, routes, active, routeState, profile, units, recent } = useStore()
-  const route = routes[active]
-  const mine = (key: 'from' | 'to') => ({ label: 'Use my location', run: () => void locate().then((p) => p && set({ [key]: p })) })
+function Options({ s }: { s: State }) {
+  const legend = s.theme === 'geology' ? GEOLOGY_LEGEND : gridLayer(s)?.legend
   return (
     <>
-      <div className="title"><button className="ghost" aria-label="Back" onClick={() => set({ panel: get().place ? 'place' : 'home', from: null, to: null })}><Icon name="back" /></button><h1>Directions</h1></div>
-      <div className="ends">
-        <div className="grow">
-          <SearchBox label="From" value={from?.name} suggestions={recent} extra={mine('from')} lead={<i className="end a" />} onPick={(p) => set({ from: p })} onClear={() => set({ from: null })} />
-          <SearchBox label="To" value={to?.name} suggestions={recent} extra={mine('to')} lead={<i className="end b" />} onPick={(p) => set({ to: p })} onClear={() => set({ to: null })} />
+      {s.theme === 'crops' && <>
+        <select aria-label="Crop" value={s.crop} onChange={(e) => set({ crop: e.target.value as ThemeState['crop'], ...(e.target.value === 'best' && s.when === 'change' ? { when: 'fut' as When } : {}) })}>
+          <option value="best">Leading crop everywhere</option>
+          {CROPS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <Tabs<When> label="Period" value={s.when} items={s.crop === 'best' ? [['now', 'Today'], ['fut', '2050s']] : [['now', 'Today'], ['fut', '2050s'], ['change', 'Change']]} onPick={(when) => set({ when })} />
+        <Outlook s={s} />
+        <Switch label="Hide high-pressure land" checked={s.safeOnly} onChange={(safeOnly) => set({ safeOnly })} />
+      </>}
+      {s.theme === 'soil' && <Tabs<SoilView> label="Soil property" value={s.soilView} items={[['type', 'Type'], ['ph', 'Acidity'], ['carbon', 'Carbon']]} onPick={(soilView) => set({ soilView })} />}
+      {s.theme === 'risk' && <Tabs<RiskView> label="Risk" value={s.riskView} items={[['risk', 'Overall'], ['stress', 'Water'], ['drought', 'Drought'], ['nature', 'Nature']]} onPick={(riskView) => set({ riskView })} />}
+      {s.theme === 'terrain' && <>
+        <div className="ramps" role="radiogroup" aria-label="Elevation colors">
+          {(Object.keys(RAMPS) as RampId[]).map((r) => <button key={r} role="radio" aria-checked={s.ramp === r} onClick={() => set({ ramp: r })}><i style={{ background: css(landStops(r, s.dark, null).map((x) => x[1])) }} />{RAMPS[r].name}</button>)}
         </div>
-        <button className="ghost" aria-label="Swap start and end" onClick={() => set({ from: to, to: from })}><Icon name="swap" /></button>
-      </div>
-      <div className="segmented" role="radiogroup" aria-label="Travel mode">
-        {MODES.map((m) => <button key={m.id} role="radio" aria-checked={mode === m.id} onClick={() => set({ mode: m.id })}><Icon name={m.icon} size={18} />{m.name}</button>)}
-      </div>
-      <div className="scroll">
-        {routeState === 'loading' && <p className="note">Finding routes…</p>}
-        {routeState === 'error' && <p className="note">No route found between these places. Try another travel mode or move an end point.</p>}
-        {!from && !to && <p className="note">Pick a start and an end to see routes with their climbs and descents.</p>}
-        {routes.map((r, i) => (
-          <button key={i} className="row option" aria-pressed={i === active} onClick={() => set({ active: i })}>
-            <span className="grow"><b>{duration(r.duration)}</b><small>{length(r.distance, units)}{r.via && ` via ${r.via}`}</small></span>
-          </button>
-        ))}
-        {profile && <ProfileChart profile={profile} />}
-        {route && (
-          <ol className="steps">
-            {route.steps.map((s, i) => (
-              <li key={i}><button className="row" onClick={() => flyTo(s.at, 16.5, { pitch: 55 })}>
-                <Turn turn={s.turn} /><span className="grow">{s.text}{s.distance > 0 && <small>{length(s.distance, units)}</small>}</span>
-              </button></li>
-            ))}
-          </ol>
-        )}
-      </div>
+        <Switch label="Fit colors to this view" checked={s.fit} onChange={(fit) => set({ fit })} />
+      </>}
+      {s.theme === 'satellite' && <p className="note tight">Cloud-free Sentinel-2 mosaic from 2020, about 10 m per pixel.</p>}
+      {legend && <Key legend={legend} dark={s.dark} />}
+      <SourceLine {...citeTheme(s)} />
+      {s.theme === 'crops' && <p className="note tight">For rain-fed farming with modern inputs. Irrigated land can do better than shown.</p>}
     </>
+  )
+}
+
+/** World total for one crop, before and after. */
+function Outlook({ s }: { s: State }) {
+  const [area, setArea] = useState<Record<string, [number, number]>>({})
+  useEffect(() => { getMeta().then((m) => setArea(m.cropArea)).catch(() => {}) }, [])
+  const a = area[s.crop]
+  if (!a) return null
+  const pct = Math.round((a[1] / a[0] - 1) * 100)
+  return <p className="outlook"><b>{a[0].toFixed(1)} → {a[1].toFixed(1)} million km²</b> of <SourcesLink to="good-land">good land</SourcesLink> worldwide by the 2050s ({pct > 0 ? '+' : pct < 0 ? '−' : ''}{Math.abs(pct)}%)</p>
+}
+
+const css = (colors: string[]) => `linear-gradient(90deg, ${colors.join(',')})`
+function Key({ legend, dark }: { legend: Legend; dark: boolean }) {
+  return (
+    <figure className="key">
+      <figcaption>{legend.title}</figcaption>
+      {legend.ramp && <><div className="ramp" style={{ background: css(legend.ramp.stops.map((x) => inkFor(x[1], dark))) }} /><div className="ticks"><span>{legend.ramp.ends[0]}</span><span>{legend.ramp.ends[1]}</span></div></>}
+      {legend.classes && <ul>{legend.classes.map((c) => <li key={c.name}><i style={{ background: inkFor(c.color, dark) }} />{c.name}</li>)}</ul>}
+      {legend.note && <p>{legend.note}</p>}
+    </figure>
   )
 }

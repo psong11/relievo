@@ -12,10 +12,9 @@ interface Props {
   suggestions?: Place[]
   lead?: ReactNode
   hotkey?: boolean
-  extra?: { label: string; run: () => void }
 }
 
-export function SearchBox({ label, value = '', onPick, onClear, suggestions = [], lead, hotkey, extra }: Props) {
+export function SearchBox({ label, value = '', onPick, onClear, suggestions = [], lead, hotkey }: Props) {
   const id = useId(), input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(value)
   const [open, setOpen] = useState(false)
@@ -68,9 +67,8 @@ export function SearchBox({ label, value = '', onPick, onClear, suggestions = []
         {text ? <button className="ghost" aria-label="Clear" onClick={() => { setText(''); setFound([]); onClear?.(); input.current?.focus() }}><Icon name="close" size={16} /></button>
           : hotkey && <kbd>/</kbd>}
       </div>
-      {open && (list.length > 0 || typed || extra) && (
+      {open && (list.length > 0 || typed) && (
         <div className="results" onMouseDown={(e) => e.preventDefault()}>
-          {extra && !typed && <button className="row accent" onClick={() => { setOpen(false); input.current?.blur(); extra.run() }}><Icon name="locate" size={18} /><span>{extra.label}</span></button>}
           <ul id={id} role="listbox" aria-label="Places">
             {list.map((p, i) => (
               <li key={p.id} id={`${id}-${i}`} role="option" aria-selected={i === index} className="row" onMouseMove={() => setIndex(i)} onClick={() => pick(p)}>
