@@ -1,6 +1,7 @@
 import type { LngLat } from '../lib/geo'
 import { mix } from './ramps'
-import { UNSAFE, gridLayer, inkFor, type ThemeState } from './themes'
+import { ANIMALS } from './animals'
+import { UNSAFE, gridLayer, inkFor, unpacked, type ThemeState } from './themes'
 
 const W = 4320, H = 1728, TOP = 84, NONE = 255, PX = 512
 type Grid = Uint8Array
@@ -125,6 +126,14 @@ export async function readGrown(p: LngLat): Promise<Grown | null> {
   if (d.length !== (1 + 2 * TOP_N) * SIDE * SIDE) return null
   const raw = (k: number) => d[k * SIDE * SIDE + (r % SIDE) * SIDE + (c % SIDE)]
   return { cover: raw(0), crops: Array.from({ length: TOP_N }, (_, k) => ({ id: raw(1 + 2 * k), share: raw(2 + 2 * k) })).filter((x) => x.share > 0) }
+}
+
+/** Animals per km² within about 25 km, in the order of ANIMALS, or null where there is no data. */
+export async function readAnimals(p: LngLat): Promise<number[] | null> {
+  const i = cell(p)
+  if (i < 0) return null
+  const r = Math.floor(i / W), c = i % W, d = await unzip(`/data/animals/${Math.floor(c / SIDE)}-${Math.floor(r / SIDE)}.bin.gz`)
+  return d.length === ANIMALS.length * SIDE * SIDE ? ANIMALS.map((_, k) => unpacked(d[k * SIDE * SIDE + (r % SIDE) * SIDE + (c % SIDE)])) : null
 }
 
 const FIXED = 13, CROPS_N = 23, SIDE = 120

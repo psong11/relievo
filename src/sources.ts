@@ -19,6 +19,11 @@ export interface Source {
 const COPIED = 'December 30, 2026'
 
 export const SOURCES = {
+  glw: {
+    name: 'FAO Gridded Livestock of the World 4', short: 'FAO', publisher: 'UN Food and Agriculture Organization', url: 'https://www.fao.org/livestock-systems/global-distributions/en/', used: 'Where cattle, buffalo, sheep, goats, pigs and chickens are kept',
+    kind: 'Modeled', years: '2020', detail: '9 km cells', license: 'CC BY 4.0', licenseUrl: 'https://data.apps.fao.org/catalog/dataset/9d1e149b-d63f-4213-978b-317a8eb42d02', copied: COPIED,
+    limits: 'Livestock counts for districts and countries, spread across the land by a model. It shows regions well but not single farms. Horses, camels, ducks and turkeys are not included.',
+  },
   cropgrids: {
     name: 'CROPGRIDS v1.08', short: 'CROPGRIDS', publisher: 'Tang and others, 2024, with FAO’s Statistics Division', url: 'https://doi.org/10.1038/s41597-024-03247-7', used: 'What farmers harvest now',
     kind: 'Modeled', years: 'Around 2020', detail: '5.6 km, reduced here to 9 km', here: 'Totals within about 25 km', license: 'CC BY 4.0', licenseUrl: 'https://figshare.com/articles/dataset/CROPGRIDS/22491997', copied: COPIED,
@@ -97,6 +102,11 @@ export const source = (id: SourceId): Source => SOURCES[id]
 /** Numbers and groupings Relievo makes itself. None of them can be looked up at the source. */
 export interface Method { name: string; link: string; how: string[]; from: SourceId[]; care: string }
 export const METHODS = {
+  livestock: {
+    name: 'Livestock compared by size', link: 'Our calculation', from: ['glw'],
+    how: ['In a site report, average the number of each animal per area of land within about 25 km.', 'Convert to tropical livestock units, a standard measure of animal size: cattle and buffalo 0.7, pigs 0.2, sheep and goats 0.1, chickens 0.01.', 'The animal with the most units is the main one. The total is compared with the average for all land on Earth.', '“Denser than 99%” compares that animal’s density with every other place on land.'],
+    care: 'One set of sizes is used everywhere, though cattle in some countries are far heavier than in others. It counts animals alive at one time, not meat, milk or eggs produced in a year. It shows where animals are, not how they are raised.',
+  },
   grown: {
     name: 'Crops grown now', link: 'Our calculation', from: ['cropgrids'],
     how: ['Add up the harvested area of each crop. Closely related crops, such as oranges and lemons, are counted together.', 'In a site report, divide by all harvested area within about 25 km. If under 2% of that land is harvested, no crops are listed.', 'On the map, color each 9 km cell by its largest crop, leaving out cells where under 2% of the land is harvested.'],
@@ -143,7 +153,7 @@ export interface Cite { ids: SourceId[]; years?: string; method?: MethodId }
 /** What the active map is drawn from. */
 export function citeTheme(s: ThemeState): Cite {
   switch (s.theme) {
-    case 'crops': return s.when === 'grown' ? { ids: ['cropgrids'], method: 'grown' } : { ids: ['gaez'], years: s.when === 'now' ? '2001–2020' : s.when === 'fut' ? '2041–2060' : '2041–2060 against 2001–2020', method: s.crop === 'best' ? 'leading-crop' : 'crop-score' }
+    case 'crops': return s.food === 'livestock' ? { ids: ['glw'], method: s.animal === 'main' || s.animal === 'all' ? 'livestock' : undefined } : s.when === 'grown' ? { ids: ['cropgrids'], method: 'grown' } : { ids: ['gaez'], years: s.when === 'now' ? '2001–2020' : s.when === 'fut' ? '2041–2060' : '2041–2060 against 2001–2020', method: s.crop === 'best' ? 'leading-crop' : 'crop-score' }
     case 'soil': return { ids: ['soilgrids'], method: s.soilView === 'type' ? 'soil-family' : undefined }
     case 'risk': return s.riskView === 'risk' ? { ids: ['aqueduct', 'resolve', 'gaez'], method: 'pressure' } : { ids: [s.riskView === 'nature' ? 'resolve' : 'aqueduct'] }
     case 'life': return { ids: ['resolve'] }

@@ -16,6 +16,9 @@ echo Acrisols Albeluvisols Alisols Andosols Arenosols Calcisols Cambisols Cherno
   xargs -P 6 -I{} bash -c 'get wrb-{}.tif "$I&map=/map/wrb.map&COVERAGE={}"' &
 for v in phh2o soc clay; do get ${v/phh2o/ph}.tif "$I&map=/map/$v.map&COVERAGE=${v}_0-5cm_mean" & done
 
+# FAO GLW4: animals per km2, 2020
+for s in CTL BFL SHP GTS PGS CHK; do get $s.live.tif https://storage.googleapis.com/fao-gismgr-glw4-2020-data/DATA/GLW4-2020/MAPSET/D-DA/GLW4-2020.D-DA.$s.tif & done
+
 # CROPGRIDS v1.08: harvested area of 173 crops around 2020
 [ -d cropgrids ] || { curl -sfL --retry 2 -o cropgrids.zip https://ndownloader.figshare.com/files/44950942 && unzip -qoj cropgrids.zip -d cropgrids || echo 'FAILED cropgrids'; } &
 

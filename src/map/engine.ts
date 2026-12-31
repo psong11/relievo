@@ -215,7 +215,7 @@ export function initMap(container: HTMLElement) {
   map.on('moveend', () => void refit())
   map.on('error', (ev) => console.warn('[map]', ev.error?.message))
 
-  const STYLE_KEYS = ['theme', 'crop', 'when', 'soilView', 'riskView', 'safeOnly', 'ports', 'hazards', 'dark', 'ramp', 'fit', 'fitRange', 'terrain', 'exaggeration', 'contours', 'labels', 'units'] as const
+  const STYLE_KEYS = ['theme', 'food', 'animal', 'crop', 'when', 'soilView', 'riskView', 'safeOnly', 'ports', 'hazards', 'dark', 'ramp', 'fit', 'fitRange', 'terrain', 'exaggeration', 'contours', 'labels', 'units'] as const
   useStore.subscribe((s, p) => {
     if (STYLE_KEYS.some((k) => s[k] !== p[k])) restyle()
     if (s.units !== p.units) scale.setUnit(s.units)

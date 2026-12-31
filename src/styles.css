@@ -79,6 +79,7 @@ select { width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--lin
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 10px; } .stats dt { font-size: 12.5px; color: var(--soft); } .stats dd { font-size: 16px; font-weight: 600; }
 .scroll .row.crop { display: grid; grid-template-columns: 92px 1fr 38px 38px; gap: 8px; padding: 5px 10px; text-align: left; }
 .scroll .row.crop.grown { grid-template-columns: 112px 1fr 38px; cursor: default; background: none; } .crop.grown .yield { background: var(--raised) !important; } .potential { margin-top: 6px; }
+.scroll .row.crop.animal { grid-template-columns: 112px 1fr 58px; }
 .yield { position: relative; height: 10px; border-radius: 3px; background: var(--raised); } .crop:hover .yield { background: var(--line); }
 .yield i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #4d9a5b; } .yield b { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--paper); }
 .bar-key { display: inline-block; width: 16px; height: 8px; border-radius: 2px; background: #4d9a5b; margin-right: 5px; } .tick-key { display: inline-block; width: 3px; height: 12px; border-radius: 2px; background: var(--ink); margin: 0 5px 0 10px; vertical-align: -2px; }

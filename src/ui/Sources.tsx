@@ -41,7 +41,7 @@ export function SourceLine({ ids, years, method }: Cite) {
 }
 
 const GROUPS: { title: string; ids: SourceId[] }[] = [
-  { title: 'Land and water', ids: ['cropgrids', 'gaez', 'soilgrids', 'aqueduct', 'resolve', 'macrostrat'] },
+  { title: 'Land and water', ids: ['cropgrids', 'glw', 'gaez', 'soilgrids', 'aqueduct', 'resolve', 'macrostrat'] },
   { title: 'Trade and hazards', ids: ['portwatch', 'usgs', 'eonet', 'gvp', 'plates'] },
   { title: 'The map itself', ids: ['mapterhorn', 'terrain', 'eox', 'osm'] },
 ]

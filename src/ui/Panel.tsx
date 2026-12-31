@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getMeta } from '../lib/api'
 import type { LngLat } from '../lib/geo'
 import { flyTo, openSite } from '../map/engine'
+import { ANIMALS } from '../map/animals'
 import { CROPS, GEOLOGY_LEGEND, THEMES, gridLayer, inkFor, type Legend, type RiskView, type SoilView, type ThemeState, type When } from '../map/themes'
 import { RAMPS, landStops, type RampId } from '../map/ramps'
 import { set, useStore, type State } from '../store'
@@ -14,7 +15,9 @@ import { SourceLine, SourcesLink } from './Sources'
 
 type Story = { name: string; about: string; icon: IconName; at: LngLat; zoom: number; pitch?: number; bearing?: number; show: Partial<State> }
 const STORIES: Story[] = [
-  { name: 'Coffee is losing ground', about: 'Southeast Brazil, today versus the 2050s', icon: 'crops', at: [-46.5, -20], zoom: 4.8, show: { theme: 'crops', crop: 'coffee', when: 'change', safeOnly: false } },
+  { name: 'Coffee is losing ground', about: 'Southeast Brazil, today versus the 2050s', icon: 'crops', at: [-46.5, -20], zoom: 4.8, show: { theme: 'crops', food: 'crops', crop: 'coffee', when: 'change', safeOnly: false } },
+  { name: 'Chicken country', about: 'Arkansas and the American South', icon: 'livestock', at: [-88, 34.5], zoom: 4.7, show: { theme: 'crops', food: 'livestock', animal: 'chickens', safeOnly: false } },
+  { name: 'Where the buffalo are', about: 'India and Pakistan keep most of the world’s', icon: 'livestock', at: [76, 26], zoom: 4.2, show: { theme: 'crops', food: 'livestock', animal: 'buffalo', safeOnly: false } },
   { name: 'The black earth belt', about: 'Some of the richest soil on the planet', icon: 'soil', at: [40, 50], zoom: 3.9, show: { theme: 'soil', soilView: 'type' } },
   { name: 'Farming on borrowed water', about: 'North India and Pakistan', icon: 'risk', at: [75, 29], zoom: 4.6, show: { theme: 'risk', riskView: 'risk' } },
   { name: 'The Ring of Fire', about: 'Quakes, volcanoes and plate edges, live', icon: 'geology', at: [150, 15], zoom: 2.6, show: { theme: 'terrain', hazards: true } },
@@ -78,7 +81,17 @@ function Options({ s }: { s: State }) {
   const legend = s.theme === 'geology' ? GEOLOGY_LEGEND : gridLayer(s)?.legend
   return (
     <>
-      {s.theme === 'crops' && <>
+      {s.theme === 'crops' && <Tabs<State['food']> label="Food" value={s.food} items={[['crops', 'Crops'], ['livestock', 'Livestock']]} onPick={(food) => set({ food })} />}
+      {s.theme === 'crops' && s.food === 'livestock' && <>
+        <select aria-label="Animal" value={s.animal} onChange={(e) => set({ animal: e.target.value as State['animal'] })}>
+          <option value="main">Main animal</option>
+          <option value="all">All livestock together</option>
+          <optgroup label="One animal">{ANIMALS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>
+        </select>
+        <Herd s={s} />
+        <Switch label="Hide high-pressure land" checked={s.safeOnly} onChange={(safeOnly) => set({ safeOnly })} />
+      </>}
+      {s.theme === 'crops' && s.food === 'crops' && <>
         <select aria-label="Crop" value={s.crop} onChange={(e) => set({ crop: e.target.value as ThemeState['crop'], ...(e.target.value === 'best' ? s.when === 'change' && { when: 'fut' as When } : s.when === 'grown' && { when: 'now' as When }) })}>
           <option value="best">All crops</option>
           <optgroup label="Growing potential of one crop">
@@ -100,9 +113,15 @@ function Options({ s }: { s: State }) {
       {s.theme === 'satellite' && <p className="note tight">Cloud-free Sentinel-2 mosaic from 2020, about 10 m per pixel.</p>}
       {legend && <Key legend={legend} dark={s.dark} />}
       <SourceLine {...citeTheme(s)} />
-      {s.theme === 'crops' && s.when !== 'grown' && <p className="note tight">For rain-fed farming with modern inputs. Irrigated land can do better than shown.</p>}
+      {s.theme === 'crops' && s.food === 'crops' && s.when !== 'grown' && <p className="note tight">For rain-fed farming with modern inputs. Irrigated land can do better than shown.</p>}
     </>
   )
+}
+
+/** World total for one animal. */
+function Herd({ s }: { s: State }) {
+  const a = ANIMALS.find((x) => x.id === s.animal)
+  return a ? <p className="outlook"><b>{a.heads >= 1e9 ? `${(a.heads / 1e9).toFixed(1)} billion` : `${Math.round(a.heads / 1e6)} million`}</b> {a.name.toLowerCase()} worldwide in 2020</p> : null
 }
 
 /** World total for one crop, before and after. */

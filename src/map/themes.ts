@@ -1,9 +1,12 @@
+import { areaUnit, density } from '../lib/format'
+import { ANIMALS, SCALE } from './animals'
 import { GROWN } from './grown'
 import { mix } from './ramps'
+import type { Units } from './style'
 
 export type ThemeId = 'crops' | 'soil' | 'risk' | 'life' | 'geology' | 'terrain' | 'satellite'
 export const THEMES: { id: ThemeId; name: string; ask: string }[] = [
-  { id: 'crops', name: 'Crops', ask: 'What’s grown now, and what could be' },
+  { id: 'crops', name: 'Food production', ask: 'Crops and livestock around the world' },
   { id: 'soil', name: 'Soil', ask: 'Soil type, acidity and organic matter' },
   { id: 'risk', name: 'Ecological risk', ask: 'Where land and water are under pressure' },
   { id: 'life', name: 'Ecosystems', ask: 'Natural habitats of the world' },
@@ -11,6 +14,14 @@ export const THEMES: { id: ThemeId; name: string; ask: string }[] = [
   { id: 'terrain', name: 'Terrain', ask: 'Land height and ocean depth' },
   { id: 'satellite', name: 'Satellite', ask: 'The surface seen from orbit' },
 ]
+
+export type AnimalId = (typeof ANIMALS)[number]['id']
+/** Order matches ANIMALS. */
+export const ANIMAL_COLORS = ['#a8501f', '#5a45a0', '#4aa3df', '#00805f', '#dd6f97', '#e5a823']
+/** Livestock units to the number of cattle that would weigh the same on the land. */
+const CATTLE = ANIMALS[0].size
+export const packed = (perKm2: number) => Math.log1p(perKm2) * SCALE
+export const unpacked = (v: number) => Math.expm1(v / SCALE)
 
 export type CropId = 'wheat' | 'barley' | 'maize' | 'rice' | 'sorghum' | 'millet' | 'potato' | 'cassava' | 'sweetpotato' | 'soybean' | 'groundnut' | 'chickpea'
   | 'beans' | 'sunflower' | 'cotton' | 'sugarcane' | 'oilpalm' | 'coffee' | 'cocoa' | 'tea' | 'banana' | 'olive' | 'citrus'
@@ -68,7 +79,7 @@ export type SoilView = 'type' | 'ph' | 'carbon'
 export type RiskView = 'risk' | 'stress' | 'drought' | 'nature'
 /** 'grown' is what farmers harvest today. The rest is modeled potential. */
 export type When = 'grown' | 'now' | 'fut' | 'change'
-export interface ThemeState { theme: ThemeId; crop: CropId | 'best'; when: When; soilView: SoilView; riskView: RiskView; safeOnly: boolean }
+export interface ThemeState { theme: ThemeId; food: 'crops' | 'livestock'; animal: AnimalId | 'main' | 'all'; units: Units; crop: CropId | 'best'; when: When; soilView: SoilView; riskView: RiskView; safeOnly: boolean }
 
 type Stop = [value: number, color: string]
 export interface Legend {
@@ -98,6 +109,22 @@ const HEAT = ['#fbe9c6', '#f5c583', '#e8925a', '#cb5a3f', '#8c2b34']
 const steps = (names: string[], colors: string[]) => names.map((name, i) => ({ name, color: colors[i] }))
 
 export function gridLayer(s: ThemeState): GridLayer | null {
+  if (s.theme === 'crops' && s.food === 'livestock') {
+    if (s.animal === 'main') return {
+      files: ['animal-main'], kind: 'class', index: (v) => (v < ANIMALS.length ? v : -1), read: (v) => (ANIMALS[v] ? `Mostly ${ANIMALS[v].name.toLowerCase()}` : 'Few or no livestock'),
+      legend: { title: 'Main livestock', note: 'Compared by size, so one cow counts as 70 chickens. Blank where livestock are rare.', classes: ANIMALS.map((a, i) => ({ name: a.name, color: ANIMAL_COLORS[i] })) },
+    }
+    const a = ANIMALS.find((x) => x.id === s.animal), per = areaUnit(s.units), one = a ? 1 : 1 / CATTLE, top = a ? a.top1 * 2 : 300
+    const count = (v: number) => density(unpacked(v) * one, s.units)
+    return {
+      files: [`animal-${s.animal}`], kind: 'ramp',
+      read: (v) => (v === 0 ? (a ? `No ${a.name.toLowerCase()}` : 'No livestock') : a ? `${count(v)} ${a.name.toLowerCase()} per ${per}` : `Equal to ${count(v)} cattle per ${per}`).replace(/^u/, 'U'),
+      legend: {
+        title: a ? `${a.name} per ${per}` : `All livestock, as cattle per ${per}`, note: `${a ? '' : 'Animals are converted by size: 7 sheep or 70 chickens count as one cow. '}Each darker shade is several times denser.`,
+        ramp: { stops: [[0, '#eceae0'], [packed(top * 0.01), '#f3dcb4'], [packed(top * 0.07), '#e2a467'], [packed(top * 0.3), '#b85c33'], [packed(top), '#5f2318']], ends: ['None', `${density(top * one, s.units)} or more`] },
+      },
+    }
+  }
   if (s.theme === 'crops') {
     if (s.crop === 'best' && s.when === 'grown') return {
       files: ['best-grown'], kind: 'class', index: (v) => GROWN[v]?.[1] ?? -1, read: (v) => (GROWN[v] ? `Mostly ${GROWN[v][0].toLowerCase()}` : 'Little or no cropland'),

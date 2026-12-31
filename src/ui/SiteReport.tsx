@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { bedrock, getMeta, getPorts, getQuakes, getVolcanoes, type Place, type Rock } from '../lib/api'
-import { coords, elevation, length } from '../lib/format'
+import { areaUnit, coords, density, elevation, length } from '../lib/format'
 import { distance, type LngLat } from '../lib/geo'
 import { elevationAt } from '../map/dem'
 import { dems, flyTo } from '../map/engine'
-import { readGrown, readSite, type CropYield, type Grown, type Site } from '../map/grids'
+import { ANIMALS, AVERAGE } from '../map/animals'
+import { readAnimals, readGrown, readSite, type CropYield, type Grown, type Site } from '../map/grids'
 import { GROWN } from '../map/grown'
-import { BIOMES, CROPS, DROUGHT, NATURE, SOILS, SOIL_FAMILIES, STRESS, riskName, type ThemeId, type ThemeState } from '../map/themes'
+import { ANIMAL_COLORS, BIOMES, CROPS, DROUGHT, NATURE, SOILS, SOIL_FAMILIES, STRESS, riskName, type ThemeId, type ThemeState } from '../map/themes'
 import { get, set, toast, useStore } from '../store'
 import type { Cite } from '../sources'
 import { Icon } from './icons'
@@ -35,9 +36,34 @@ const share = (r: (typeof RISKS)[number], v: number) => (r.from ? (v - 1) / 3 : 
 /** One plain sentence built from the numbers below it. */
 const list = (n: string[]) => (n.length < 3 ? n.join(' and ') : `${n.slice(0, -1).join(', ')} and ${n.at(-1)}`)
 const farmed = (g: Grown | null) => !!g && g.cover >= 2 && g.crops.length > 0
-function summary(s: Site, g: Grown | null) {
-  const main = farmed(g) ? g!.crops.filter((c, i) => i === 0 || (i < 3 && c.share >= 15)).map((c) => GROWN[c.id][0].toLowerCase()) : []
-  const today = main.length ? `Farmed today mainly for ${list(main)}. ` : g ? 'Little is farmed here today. ' : ''
+/** Livestock from densities, biggest first. Shares are by size, so chickens do not drown out cattle. */
+function herd(d: number[] | null) {
+  if (!d) return null
+  const total = d.reduce((n, x, i) => n + x * ANIMALS[i].size, 0)
+  return { total, animals: d.map((x, id) => ({ id, density: x, share: (x * ANIMALS[id].size * 100) / (total || 1) })).filter((x) => x.share >= 1 && x.density >= 0.3).sort((a, b) => b.share - a.share) }
+}
+type Herd = ReturnType<typeof herd>
+const animalName = (a: { id: number }) => ANIMALS[a.id].name.toLowerCase()
+function against(total: number) {
+  const n = total / AVERAGE
+  return n >= 1.5 ? `About ${n < 3 ? n.toFixed(1) : Math.round(n)} times the world average` : n >= 0.67 ? 'Close to the world average' : n >= 0.1 ? `About ${Math.round(n * 10) * 10}% of the world average` : 'Far below the world average'
+}
+/** Where a place stands out: more of an animal than nearly all other land. */
+function standout(h: NonNullable<Herd>) {
+  const top = h.animals.filter((a) => a.density >= ANIMALS[a.id].top1), most = top.length ? top : h.animals.filter((a) => a.density >= ANIMALS[a.id].top5)
+  return most.length ? ` Denser in ${list(most.map(animalName))} than ${top.length ? 99 : 95}% of the world’s land.` : ''
+}
+function farming(g: Grown | null, h: Herd) {
+  const crops = farmed(g) ? list(g!.crops.filter((c, i) => i === 0 || (i < 3 && c.share >= 15)).map((c) => GROWN[c.id][0].toLowerCase())) : ''
+  const kept = h && h.animals.length ? list(h.animals.filter((a, i) => i === 0 || (i < 3 && a.share >= 20)).map(animalName)) : ''
+  const many = !!h && h.total >= AVERAGE, some = !!h && h.total >= 1
+  if (crops) return `Farmed today mainly for ${crops}${many ? `, with plenty of ${kept}` : ''}. `
+  if (many) return `${g ? 'Few crops are grown here today, but this is livestock country' : 'This is livestock country'}, mainly ${kept}. `
+  if (!g) return ''
+  return some && kept ? `Few crops are grown here today. There are some livestock, mainly ${kept}. ` : 'Little is farmed here today. '
+}
+function summary(s: Site, g: Grown | null, h: Herd) {
+  const today = farming(g, h)
   const top = s.crops[0], name = (c: CropYield) => CROPS[c.id].name.toLowerCase()
   if (!top) return `${today}No growing potential data covers this spot.`
   // Yields this close are within the model's error, so name them together instead of crowning one.
@@ -59,18 +85,18 @@ const Section = ({ title, theme, show, cite, children }: { title: string; theme?
 export function SiteReport({ site }: { site: Place }) {
   const units = useStore((s) => s.units), saved = useStore((s) => s.saved)
   const [all, setAll] = useState(false)
-  const data = useLoad(() => Promise.all([readSite(site.at), readGrown(site.at).catch(() => null)])), meta = useLoad(getMeta), rock = useLoad<Rock | null>(() => bedrock(site.at))
+  const data = useLoad(() => Promise.all([readSite(site.at), readGrown(site.at).catch(() => null), readAnimals(site.at).catch(() => null).then(herd)])), meta = useLoad(getMeta), rock = useLoad<Rock | null>(() => bedrock(site.at))
   const ele = useLoad(() => elevationAt(dems, site.at, 11))
   const danger = useLoad(async () => {
     const [volcanoes, quakes] = await Promise.all([getVolcanoes(), getQuakes()])
     return { volcano: nearest(volcanoes.features, site.at)[0], quakes: nearest(quakes.features, site.at).filter((q) => q.d < 500_000).length }
   })
   const ports = useLoad(async () => nearest((await getPorts()).features.filter((f) => f.properties!.kind === 'port' && f.properties!.vessel_count_total >= 500), site.at).slice(0, 3))
-  const isSaved = saved.some((p) => p.id === site.id), [s, g] = data.state === 'ready' ? data.value : [null, null]
-  const sentence = useMemo(() => s && summary(s, g), [s, g])
+  const isSaved = saved.some((p) => p.id === site.id), [s, g, h] = data.state === 'ready' ? data.value : [null, null, null]
+  const sentence = useMemo(() => s && summary(s, g, h), [s, g, h])
   const share_ = async () => {
     const u = new URL(location.href)
-    u.searchParams.set('map', get().theme)
+    u.searchParams.set('map', get().theme === 'crops' && get().food === 'livestock' ? 'livestock' : get().theme)
     try { await navigator.clipboard.writeText(u.href); toast('Link to this view copied') } catch { toast('Copying is blocked in this browser') }
   }
   const soil = s?.soil != null ? SOILS[s.soil] : null, family = soil && SOIL_FAMILIES[soil[1]]
@@ -88,13 +114,20 @@ export function SiteReport({ site }: { site: Place }) {
       {data.state !== 'loading' && !s && <p className="note">This is open water or polar ice, so there is no soil or crop data. Click on land for a full report.</p>}
       {s && <>
         <p className="summary">{sentence}</p>
-        {g && <Section title="Grown here now" theme="crops" show={{ crop: 'best', when: 'grown' }} cite={{ ids: ['cropgrids'], method: 'grown' }}>
+        {g && <Section title="Crops grown now" theme="crops" show={{ food: 'crops', crop: 'best', when: 'grown' }} cite={{ ids: ['cropgrids'], method: 'grown' }}>
           {farmed(g) ? <>
             <ol className="crops">{g.crops.slice(0, 5).map((c) => <li key={c.id} className="row crop grown"><span>{GROWN[c.id][0]}</span><span className="yield"><i style={{ width: `${c.share}%` }} /></span><span className="num">{c.share}%</span></li>)}</ol>
             <p className="fine"><i className="bar-key" />Share of the area harvested within {length(25_000, units)}, around 2020</p>
-          </> : <p>Under 2% of the land within {length(25_000, units)} is harvested. Grazing isn’t counted.</p>}
+          </> : <p>Under 2% of the land within {length(25_000, units)} is harvested. Grazing land isn’t counted.</p>}
         </Section>}
-        {s.crops.length > 0 && s.crops[0].now >= 4 && <Section title="Growing potential" theme="crops" show={{ crop: 'best', when: 'now' }} cite={{ ids: ['gaez'], method: 'crop-score' }}>
+        {h && <Section title="Livestock now" theme="crops" show={{ food: 'livestock', animal: 'main' }} cite={{ ids: ['glw'], method: 'livestock' }}>
+          {h.total >= 1 && h.animals.length > 0 ? <>
+            <p className="dim">{against(h.total)}.{standout(h)}</p>
+            <ol className="crops potential">{h.animals.map((a) => <li key={a.id}><button className="row crop animal" title={`Show ${animalName(a)} on the map`} onClick={() => set({ theme: 'crops', food: 'livestock', animal: ANIMALS[a.id].id })}><span>{ANIMALS[a.id].name}</span><span className="yield"><i style={{ width: `${a.share}%`, background: ANIMAL_COLORS[a.id] }} /></span><span className="num">{density(a.density, units)}</span></button></li>)}</ol>
+            <p className="fine">Animals per {areaUnit(units)} within {length(25_000, units)}, 2020. Bars show each animal’s share by size.</p>
+          </> : <p>Almost no livestock within {length(25_000, units)}.</p>}
+        </Section>}
+        {s.crops.length > 0 && s.crops[0].now >= 4 && <Section title="Growing potential" theme="crops" show={{ food: 'crops', crop: 'best', when: 'now' }} cite={{ ids: ['gaez'], method: 'crop-score' }}>
           <p className="dim">What climate and soil could support on rain alone. A model, not a record of what’s planted.</p>
           <ol className="crops potential">{s.crops.filter((c) => all || c.now >= 4).slice(0, all ? 99 : 6).map((c) => <CropRow key={c.id} c={c} />)}</ol>
           <p className="fine"><i className="bar-key" />Share of that crop’s own best yield today <i className="tick-key" />2050s</p>
@@ -129,7 +162,7 @@ export function SiteReport({ site }: { site: Place }) {
         {ports.state === 'ready' && <ul>{ports.value.map(({ f, d }) => <li key={f.properties!.portname}><button className="row" onClick={() => { set({ ports: true }); flyTo(f.geometry.coordinates as LngLat, 7) }}><span className="grow"><b>{f.properties!.portname}</b><small>{f.properties!.country}, handles mostly {String(f.properties!.industry_top1 ?? 'mixed goods').toLowerCase()}</small></span><small>{length(d, units)}</small></button></li>)}</ul>}
         <p className="fine">Straight-line distance.</p>
       </Section>
-      <p className="fine">{coords(site.at)}. Soil, crop and risk values describe a cell about 9 km wide. Use them to shortlist land, then test on site. <SourcesLink>Sources and methods</SourcesLink></p>
+      <p className="fine">{coords(site.at)}. Soil, growing potential and risk describe a cell about 9 km wide. Use them to shortlist land, then test on site. <SourcesLink>Sources and methods</SourcesLink></p>
     </article>
   )
 }
@@ -137,7 +170,7 @@ export function SiteReport({ site }: { site: Place }) {
 function CropRow({ c }: { c: CropYield }) {
   const { id, name } = CROPS[c.id], d = c.fut - c.now
   return (
-    <li><button className="row crop" title={`Show ${name.toLowerCase()} on the map`} onClick={() => set({ theme: 'crops', crop: id, when: 'now' })}>
+    <li><button className="row crop" title={`Show ${name.toLowerCase()} on the map`} onClick={() => set({ theme: 'crops', food: 'crops', crop: id, when: 'now' })}>
       <span>{name}</span>
       <span className="yield"><i style={{ width: `${c.now}%` }} /><b style={{ left: `${c.fut}%` }} /></span>
       <span className="num">{c.now}%</span><span className="num delta" data-way={d <= -8 ? 'down' : d >= 8 ? 'up' : ''}>{d === 0 ? 'same' : `${d > 0 ? '+' : '−'}${Math.abs(d)}`}</span>
