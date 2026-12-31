@@ -23,7 +23,7 @@ const linked = new URLSearchParams(location.search)
 const theme = linked.get('map') as ThemeId | null
 
 export const useStore = create<State>(() => ({
-  theme: 'crops', crop: 'best', when: 'now', soilView: 'type', riskView: 'risk', safeOnly: false, ports: false, hazards: false,
+  theme: 'crops', crop: 'best', when: 'grown', soilView: 'type', riskView: 'risk', safeOnly: false, ports: false, hazards: false,
   dark: matchMedia('(prefers-color-scheme: dark)').matches, ramp: 'atlas', fit: false,
   terrain: true, exaggeration: 1.3, contours: false, labels: true,
   units: /^en-(US|LR)$/.test(navigator.language) ? 'imperial' : 'metric',

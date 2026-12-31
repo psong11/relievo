@@ -115,6 +115,18 @@ export interface Site {
   /** True when the cell itself is mostly built up or rugged, so crops describe the land around it. */
   around: boolean
 }
+export interface Grown { cover: number; crops: { id: number; share: number }[] }
+const TOP_N = 6
+/** What is harvested within about 25 km, or null where the source has nothing to say. */
+export async function readGrown(p: LngLat): Promise<Grown | null> {
+  const i = cell(p)
+  if (i < 0) return null
+  const r = Math.floor(i / W), c = i % W, d = await unzip(`/data/grown/${Math.floor(c / SIDE)}-${Math.floor(r / SIDE)}.bin.gz`)
+  if (d.length !== (1 + 2 * TOP_N) * SIDE * SIDE) return null
+  const raw = (k: number) => d[k * SIDE * SIDE + (r % SIDE) * SIDE + (c % SIDE)]
+  return { cover: raw(0), crops: Array.from({ length: TOP_N }, (_, k) => ({ id: raw(1 + 2 * k), share: raw(2 + 2 * k) })).filter((x) => x.share > 0) }
+}
+
 const FIXED = 13, CROPS_N = 23, SIDE = 120
 export async function readSite(p: LngLat): Promise<Site | null> {
   const i = cell(p)

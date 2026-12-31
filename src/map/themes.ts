@@ -1,8 +1,9 @@
+import { GROWN } from './grown'
 import { mix } from './ramps'
 
 export type ThemeId = 'crops' | 'soil' | 'risk' | 'life' | 'geology' | 'terrain' | 'satellite'
 export const THEMES: { id: ThemeId; name: string; ask: string }[] = [
-  { id: 'crops', name: 'Crops', ask: 'What grows best, now and in the 2050s' },
+  { id: 'crops', name: 'Crops', ask: 'What’s grown now, and what could be' },
   { id: 'soil', name: 'Soil', ask: 'Soil type, acidity and organic matter' },
   { id: 'risk', name: 'Ecological risk', ask: 'Where land and water are under pressure' },
   { id: 'life', name: 'Ecosystems', ask: 'Natural habitats of the world' },
@@ -19,6 +20,11 @@ const GROUPS = [
   { name: 'Sorghum and millet', color: '#a8552f' }, { name: 'Potato', color: '#7d5bb5' }, { name: 'Cassava and sweet potato', color: '#de7299' },
   { name: 'Beans, soy and nuts', color: '#3f8f35' }, { name: 'Sunflower, cotton, sugar', color: '#b0bf3a' }, { name: 'Tree crops', color: '#00775a' },
 ] as const
+/** The same colors for what is actually farmed. That data also covers fodder, vegetables and fruit. */
+const GROWN_GROUPS = [
+  { ...GROUPS[0], name: 'Wheat, barley, oats' }, GROUPS[1], GROUPS[2], GROUPS[3], GROUPS[4], { ...GROUPS[5], name: 'Cassava, yams, other roots' }, GROUPS[6],
+  { ...GROUPS[7], name: 'Oilseeds, cotton, sugar' }, { ...GROUPS[8], name: 'Tree crops, fruit and nuts' }, { name: 'Hay and fodder', color: '#97a3ad' }, { name: 'Vegetables and spices', color: '#5b6fb8' },
+]
 /** Order matches the grids written by scripts/build_data.py. */
 export const CROPS: { id: CropId; name: string; group: number }[] = [
   { id: 'wheat', name: 'Wheat', group: 0 }, { id: 'barley', name: 'Barley', group: 0 }, { id: 'maize', name: 'Maize', group: 1 }, { id: 'rice', name: 'Rice', group: 2 },
@@ -60,7 +66,8 @@ export const BIOMES: { name: string; color: string }[] = [
 
 export type SoilView = 'type' | 'ph' | 'carbon'
 export type RiskView = 'risk' | 'stress' | 'drought' | 'nature'
-export type When = 'now' | 'fut' | 'change'
+/** 'grown' is what farmers harvest today. The rest is modeled potential. */
+export type When = 'grown' | 'now' | 'fut' | 'change'
 export interface ThemeState { theme: ThemeId; crop: CropId | 'best'; when: When; soilView: SoilView; riskView: RiskView; safeOnly: boolean }
 
 type Stop = [value: number, color: string]
@@ -92,22 +99,26 @@ const steps = (names: string[], colors: string[]) => names.map((name, i) => ({ n
 
 export function gridLayer(s: ThemeState): GridLayer | null {
   if (s.theme === 'crops') {
+    if (s.crop === 'best' && s.when === 'grown') return {
+      files: ['best-grown'], kind: 'class', index: (v) => GROWN[v]?.[1] ?? -1, read: (v) => (GROWN[v] ? `Mostly ${GROWN[v][0].toLowerCase()}` : 'Little or no cropland'),
+      legend: { title: 'Main crop grown now', note: 'The crop harvested on the most land, around 2020. Blank where under 2% of the land is harvested.', classes: GROWN_GROUPS },
+    }
     if (s.crop === 'best') {
       // A leading crop has no meaningful "difference", so the change view falls back to the 2050s.
       return {
         files: [s.when === 'now' ? 'best-now' : 'best-fut'], kind: 'class', index: (v) => (v < CROPS.length ? CROPS[v].group : -1),
-        read: (v) => (v < CROPS.length ? CROPS[v].name : 'No crop does well on rain alone'),
-        legend: { title: s.when === 'now' ? 'Leading crop today' : 'Leading crop in the 2050s', note: 'The crop that comes closest to its own best yields.', classes: [...GROUPS] },
+        read: (v) => (v < CROPS.length ? `Highest potential: ${CROPS[v].name.toLowerCase()}` : 'No crop does well on rain alone'),
+        legend: { title: s.when === 'now' ? 'Highest potential today' : 'Highest potential in the 2050s', note: 'Not what is planted. The crop whose modeled yield comes closest to its own best, on rain alone.', classes: [...GROUPS] },
       }
     }
     const crop = CROPS.find((c) => c.id === s.crop)!
     if (s.when === 'change') return {
       files: [`crop-${s.crop}-fut`, `crop-${s.crop}-now`], kind: 'ramp', read: (v) => (Math.abs(v) < 4 ? 'Little change' : `${v > 0 ? '+' : '−'}${Math.abs(v)} points`),
-      legend: { title: `${crop.name}: change by the 2050s`, ramp: { stops: [[-40, '#a63a22'], [-16, '#e2a184'], [0, '#e9e7e0'], [16, '#8fc0b4'], [40, '#1c6f66']], ends: ['Loses ground', 'Gains ground'] } },
+      legend: { title: `${crop.name}: change in potential by the 2050s`, ramp: { stops: [[-40, '#a63a22'], [-16, '#e2a184'], [0, '#e9e7e0'], [16, '#8fc0b4'], [40, '#1c6f66']], ends: ['Loses ground', 'Gains ground'] } },
     }
     return {
-      files: [`crop-${s.crop}-${s.when}`], kind: 'ramp', read: (v) => `${v}% of best yield`,
-      legend: { title: `${crop.name} ${s.when === 'now' ? 'today' : 'in the 2050s'}`, note: `Share of the best yield ${crop.name.toLowerCase()} reaches anywhere.`, ramp: { stops: [[0, '#eceae0'], [20, '#d3dfb4'], [50, '#8dbb74'], [75, '#3f8a4e'], [100, '#0f4f38']], ends: ['Won’t grow', 'World’s best'] } },
+      files: [`crop-${s.crop}-${s.when === 'fut' ? 'fut' : 'now'}`], kind: 'ramp', read: (v) => `Could reach ${v}% of best yield`,
+      legend: { title: `${crop.name}: potential ${s.when === 'fut' ? 'in the 2050s' : 'today'}`, note: `Share of the best yield ${crop.name.toLowerCase()} reaches anywhere.`, ramp: { stops: [[0, '#eceae0'], [20, '#d3dfb4'], [50, '#8dbb74'], [75, '#3f8a4e'], [100, '#0f4f38']], ends: ['Won’t grow', 'World’s best'] } },
     }
   }
   if (s.theme === 'soil') {

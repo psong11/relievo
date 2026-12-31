@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: scripts/fetch-sources.sh <raw-dir>     downloads about 500 MB of open data; reruns skip what is there
+# usage: scripts/fetch-sources.sh <raw-dir>     downloads about 1.4 GB of open data; reruns skip what is there
 mkdir -p "$1" && cd "$1" || exit 1
 get() { [ -s "$1" ] || curl -sfL -g -m 110 --retry 2 -o "$1" "$2" || echo "FAILED $1"; }
 export -f get
@@ -15,6 +15,9 @@ echo WHE BRL MZE RCW RCD SRG PML WPO CSV SPO SOY GRD CHK PHB SUC COT COF COC BAN
 echo Acrisols Albeluvisols Alisols Andosols Arenosols Calcisols Cambisols Chernozems Cryosols Durisols Ferralsols Fluvisols Gleysols Gypsisols Histosols Kastanozems Leptosols Lixisols Luvisols Nitisols Phaeozems Planosols Plinthosols Podzols Regosols Solonchaks Solonetz Stagnosols Umbrisols Vertisols | tr ' ' '\n' |
   xargs -P 6 -I{} bash -c 'get wrb-{}.tif "$I&map=/map/wrb.map&COVERAGE={}"' &
 for v in phh2o soc clay; do get ${v/phh2o/ph}.tif "$I&map=/map/$v.map&COVERAGE=${v}_0-5cm_mean" & done
+
+# CROPGRIDS v1.08: harvested area of 173 crops around 2020
+[ -d cropgrids ] || { curl -sfL --retry 2 -o cropgrids.zip https://ndownloader.figshare.com/files/44950942 && unzip -qoj cropgrids.zip -d cropgrids || echo 'FAILED cropgrids'; } &
 
 # WRI Aqueduct 4.0, RESOLVE ecoregions, Smithsonian volcanoes, Bird (2003) plates
 get aqueduct.zip https://files.wri.org/aqueduct/aqueduct-4-0-water-risk-data.zip &

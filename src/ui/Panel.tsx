@@ -79,11 +79,13 @@ function Options({ s }: { s: State }) {
   return (
     <>
       {s.theme === 'crops' && <>
-        <select aria-label="Crop" value={s.crop} onChange={(e) => set({ crop: e.target.value as ThemeState['crop'], ...(e.target.value === 'best' && s.when === 'change' ? { when: 'fut' as When } : {}) })}>
-          <option value="best">Leading crop everywhere</option>
+        <select aria-label="Crop" value={s.crop} onChange={(e) => set({ crop: e.target.value as ThemeState['crop'], ...(e.target.value === 'best' ? s.when === 'change' && { when: 'fut' as When } : s.when === 'grown' && { when: 'now' as When }) })}>
+          <option value="best">All crops</option>
+          <optgroup label="Growing potential of one crop">
           {CROPS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </optgroup>
         </select>
-        <Tabs<When> label="Period" value={s.when} items={s.crop === 'best' ? [['now', 'Today'], ['fut', '2050s']] : [['now', 'Today'], ['fut', '2050s'], ['change', 'Change']]} onPick={(when) => set({ when })} />
+        <Tabs<When> label="View" value={s.when} items={s.crop === 'best' ? [['grown', 'Grown now'], ['now', 'Potential'], ['fut', '2050s']] : [['now', 'Today'], ['fut', '2050s'], ['change', 'Change']]} onPick={(when) => set({ when })} />
         <Outlook s={s} />
         <Switch label="Hide high-pressure land" checked={s.safeOnly} onChange={(safeOnly) => set({ safeOnly })} />
       </>}
@@ -98,7 +100,7 @@ function Options({ s }: { s: State }) {
       {s.theme === 'satellite' && <p className="note tight">Cloud-free Sentinel-2 mosaic from 2020, about 10 m per pixel.</p>}
       {legend && <Key legend={legend} dark={s.dark} />}
       <SourceLine {...citeTheme(s)} />
-      {s.theme === 'crops' && <p className="note tight">For rain-fed farming with modern inputs. Irrigated land can do better than shown.</p>}
+      {s.theme === 'crops' && s.when !== 'grown' && <p className="note tight">For rain-fed farming with modern inputs. Irrigated land can do better than shown.</p>}
     </>
   )
 }

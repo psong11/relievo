@@ -19,6 +19,11 @@ export interface Source {
 const COPIED = 'December 30, 2026'
 
 export const SOURCES = {
+  cropgrids: {
+    name: 'CROPGRIDS v1.08', short: 'CROPGRIDS', publisher: 'Tang and others, 2024, with FAO’s Statistics Division', url: 'https://doi.org/10.1038/s41597-024-03247-7', used: 'What farmers harvest now',
+    kind: 'Modeled', years: 'Around 2020', detail: '5.6 km, reduced here to 9 km', here: 'Totals within about 25 km', license: 'CC BY 4.0', licenseUrl: 'https://figshare.com/articles/dataset/CROPGRIDS/22491997', copied: COPIED,
+    limits: 'Blends 28 crop maps and matches them to national statistics for 2020. Some crops still rely on where they were grown around 2000, so minor crops can be misplaced. Grazing land is not included.',
+  },
   gaez: {
     name: 'FAO GAEZ v5', short: 'FAO', publisher: 'UN Food and Agriculture Organization, with IIASA', url: 'https://www.fao.org/gaez', used: 'Yield each crop could reach, today and in the 2050s',
     kind: 'Modeled', years: '2001–2020 and 2041–2060', detail: '9 km cells', license: 'CC BY 4.0', licenseUrl: 'https://data.apps.fao.org/catalog/dataset/suitability-and-attainable-yield-gaez-v-5', copied: COPIED,
@@ -92,14 +97,19 @@ export const source = (id: SourceId): Source => SOURCES[id]
 /** Numbers and groupings Relievo makes itself. None of them can be looked up at the source. */
 export interface Method { name: string; link: string; how: string[]; from: SourceId[]; care: string }
 export const METHODS = {
+  grown: {
+    name: 'Crops grown now', link: 'Our calculation', from: ['cropgrids'],
+    how: ['Add up the harvested area of each crop. Closely related crops, such as oranges and lemons, are counted together.', 'In a site report, divide by all harvested area within about 25 km. If under 2% of that land is harvested, no crops are listed.', 'On the map, color each 9 km cell by its largest crop, leaving out cells where under 2% of the land is harvested.'],
+    care: 'It counts area, not value or tonnes. Land harvested twice a year counts twice.',
+  },
   'crop-score': {
-    name: 'Crop score', link: 'Our calculation', from: ['gaez'],
+    name: 'Growing potential', link: 'Our calculation', from: ['gaez'],
     how: ['Take the yield a crop could reach in each 9 km cell.', 'Divide by that crop’s top yield today, set at the best 1% of land where it grows.', 'Cap at 100% and round to the nearest 4. The 2050s are measured against the same top yield.'],
-    care: 'It compares land for one crop. It says nothing about price, demand or profit. Rice uses the better of flooded and dry fields.',
+    care: 'It is not what farmers plant. It compares land for one crop, so a high score does not make that crop a better choice than another. It ignores irrigation, price and demand, so irrigated crops such as rice can score below what farmers achieve. Rice uses the better of flooded and dry fields.',
   },
   'leading-crop': {
-    name: 'Leading crop', link: 'Our calculation', from: ['gaez'],
-    how: ['Compare the crop scores in a cell, before the cap at 100%.', 'Pick the highest. If none reaches 20%, the cell is left blank.'],
+    name: 'Highest potential', link: 'Our calculation', from: ['gaez'],
+    how: ['Compare the growing potential of each crop in a cell, before the cap at 100%.', 'Pick the highest. If none reaches 20%, the cell is left blank.'],
     care: 'Several crops are often close, so open a site report to see the runners-up.',
   },
   'good-land': {
@@ -133,7 +143,7 @@ export interface Cite { ids: SourceId[]; years?: string; method?: MethodId }
 /** What the active map is drawn from. */
 export function citeTheme(s: ThemeState): Cite {
   switch (s.theme) {
-    case 'crops': return { ids: ['gaez'], years: s.when === 'now' ? '2001–2020' : s.when === 'fut' ? '2041–2060' : '2041–2060 against 2001–2020', method: s.crop === 'best' ? 'leading-crop' : 'crop-score' }
+    case 'crops': return s.when === 'grown' ? { ids: ['cropgrids'], method: 'grown' } : { ids: ['gaez'], years: s.when === 'now' ? '2001–2020' : s.when === 'fut' ? '2041–2060' : '2041–2060 against 2001–2020', method: s.crop === 'best' ? 'leading-crop' : 'crop-score' }
     case 'soil': return { ids: ['soilgrids'], method: s.soilView === 'type' ? 'soil-family' : undefined }
     case 'risk': return s.riskView === 'risk' ? { ids: ['aqueduct', 'resolve', 'gaez'], method: 'pressure' } : { ids: [s.riskView === 'nature' ? 'resolve' : 'aqueduct'] }
     case 'life': return { ids: ['resolve'] }
